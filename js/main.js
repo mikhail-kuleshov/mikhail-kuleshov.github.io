@@ -208,6 +208,11 @@
       }, i * 130 + 400);
     });
 
+    // Hover-ready after the reveal finishes (see .hero-name.ready in CSS)
+    setTimeout(function() {
+      name.classList.add('ready');
+    }, chars.length * 130 + 1800);
+
     // Cleanup SVG after animation
     setTimeout(function() {
       canvas.style.display = 'none';
@@ -400,26 +405,72 @@
 
   var audio = new Audio();
   audio.preload = 'none';
-  var current = null;
+  var current = null, token = 0;
 
-  function reset(row) {
+  // status line under the track list (errors only)
+  var status = document.createElement('p');
+  status.className = 'tracks-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  var tracks = document.querySelector('.tracks');
+  if (tracks && tracks.parentElement) tracks.parentElement.insertBefore(status, tracks.nextSibling);
+
+  function say(msg) { status.textContent = msg || ''; status.hidden = !msg; }
+
+  // Audio graph so the page can react to the music (see the vortex background)
+  var actx = null, analyser = null;
+  function ensureGraph() {
+    if (analyser) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      actx = new AC();
+      var source = actx.createMediaElementSource(audio);
+      analyser = actx.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.75;
+      source.connect(analyser);
+      analyser.connect(actx.destination);
+      window.__audio = { analyser: analyser, ctx: actx, playing: false };
+    } catch (e) {}
+  }
+
+  function setPlaying(row, on) {
     if (!row) return;
-    row.classList.remove('playing');
-    var fill = row.querySelector('.track-fill');
-    if (fill) fill.style.width = '0%';
+    row.classList.toggle('playing', on);
+    if (!on) {
+      var fill = row.querySelector('.track-fill');
+      if (fill) fill.style.width = '0%';
+    }
+  }
+
+  function playRow(row) {
+    var src = row.getAttribute('data-src');
+    var my = ++token;
+    say('');
+    rows.forEach(function(r) { if (r !== row) setPlaying(r, false); });
+    current = row;
+    audio.src = src;
+    ensureGraph();
+    if (actx && actx.state === 'suspended') actx.resume();
+    if (window.__audio) window.__audio.playing = true;
+    setPlaying(row, true);
+
+    var p = audio.play();
+    if (p && p.catch) p.catch(function(err) {
+      if (my !== token) return;
+      if (err && err.name === 'NotAllowedError') { say('Нажмите ещё раз, чтобы включить звук'); }
+      else if (err && err.name !== 'AbortError') { setPlaying(row, false); say('Не удалось запустить трек — проверьте подключение'); }
+    });
   }
 
   rows.forEach(function(row) {
     row.addEventListener('click', function() {
-      var src = row.getAttribute('data-src');
-      if (current === row && !audio.paused) { audio.pause(); return; }
-      if (current === row && audio.paused) { audio.play(); return; }
-      reset(current);
-      current = row;
-      audio.src = src;
-      var playing = audio.play();
-      if (playing && playing.catch) playing.catch(function() { row.classList.add('error'); });
-      row.classList.add('playing');
+      if (current === row) {
+        if (audio.paused) playRow(row); else audio.pause();
+        return;
+      }
+      playRow(row);
     });
   });
 
@@ -429,22 +480,143 @@
     if (fill) fill.style.width = (audio.currentTime / audio.duration * 100).toFixed(2) + '%';
   });
 
+  audio.addEventListener('play', function() {
+    if (window.__audio) window.__audio.playing = true;
+    if (current) setPlaying(current, true);
+  });
+
   audio.addEventListener('pause', function() {
-    if (current && !audio.ended) current.classList.remove('playing');
+    if (!audio.paused) return;            // pause fired by switching tracks — ignore
+    if (current) setPlaying(current, false);
+    if (window.__audio) window.__audio.playing = false;
   });
 
   audio.addEventListener('ended', function() {
-    reset(current);
+    if (current) setPlaying(current, false);
     current = null;
+    if (window.__audio) window.__audio.playing = false;
+  });
+
+  audio.addEventListener('error', function() {
+    if (!current) return;
+    setPlaying(current, false);
+    say('Не удалось загрузить трек — проверьте подключение');
+    if (window.__audio) window.__audio.playing = false;
   });
 })();
 
-
-// ── NAV BACKDROP ON SCROLL ──
+// ── AUDIO REACTIVITY: global level + soft aura over the page ──
 (function() {
-  var nav = document.querySelector('nav');
-  if (!nav) return;
-  function update() { nav.classList.toggle('scrolled', window.scrollY > 40); }
-  update();
-  window.addEventListener('scroll', update, { passive: true });
+  var aura = document.createElement('div');
+  aura.className = 'aura';
+  aura.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(aura);
+
+  var level = 0, freq = null;
+  function tick() {
+    var a = window.__audio, target = 0;
+    if (a && a.analyser && a.playing) {
+      if (!freq) freq = new Uint8Array(a.analyser.frequencyBinCount);
+      a.analyser.getByteFrequencyData(freq);
+      var sum = 0, n = Math.min(14, freq.length);
+      for (var i = 1; i < n; i++) sum += freq[i];
+      target = sum / ((n - 1) * 255);
+    }
+    level += (target - level) * 0.18;
+    window.__level = level;
+    document.documentElement.style.setProperty('--audio-level', level.toFixed(3));
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+
+// ── IMMERSION: music-reactive vortex (hero background) ──
+(function() {
+  var canvas = document.getElementById('vortex');
+  if (!canvas) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  var ctx = canvas.getContext('2d');
+  var w = 0, h = 0, dpr = 1, visible = true;
+
+  function resize() {
+    var r = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    w = Math.max(1, r.width); h = Math.max(1, r.height);
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  var t = 0, level = 0, avg = 0.05, lastBeat = 0, pulses = [];
+
+  function draw(now) {
+    requestAnimationFrame(draw);
+    if (!visible) return;
+
+    t += 0.006;
+    var target = window.__level || 0;
+    level += (target - level) * 0.22;
+    if (target > Math.max(0.08, avg * 1.22) && now - lastBeat > 160) {
+      pulses.push({ r: 0.05, a: 0.3 + level * 0.5 });
+      lastBeat = now;
+    }
+    avg += (target - avg) * 0.015;
+
+    ctx.clearRect(0, 0, w, h);
+
+    var cx = w * 0.5, cy = h * 0.5;
+    var R = Math.min(h * 0.56, w * 0.33) * (1 + level * 0.1);
+    var N = 96, seg = 150;
+
+    var g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.15);
+    g.addColorStop(0, 'rgba(255,255,255,' + (0.05 + level * 0.12).toFixed(3) + ')');
+    g.addColorStop(0.45, 'rgba(255,255,255,' + (0.015 + level * 0.03).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(8,8,8,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    for (var i = 0; i < N; i++) {
+      var f = i / (N - 1);
+      var base = R * Math.pow(f, 0.92);
+      var amp = 0.16 + level * 0.13;
+      var rot = t * (0.35 + f * 0.6) + level * 0.2;
+      var alpha = (0.04 + 0.11 * Math.pow(1 - f, 1.4)) * (0.7 + level * 1.35);
+      ctx.beginPath();
+      for (var j = 0; j <= seg; j++) {
+        var a = (j / seg) * Math.PI * 2 + rot;
+        var rr = base * (1
+          + amp * Math.sin(a * 3 + f * 7 + t * 0.8)
+          + amp * 0.55 * Math.sin(a * 5 - f * 11 - t * 0.6));
+        var x = cx + Math.cos(a) * rr;
+        var y = cy + Math.sin(a) * rr * 0.72;
+        if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,' + Math.max(0, alpha).toFixed(3) + ')';
+      ctx.lineWidth = Math.max(0.5, 0.9 - f * 0.4);
+      ctx.stroke();
+    }
+
+    for (var k = pulses.length - 1; k >= 0; k--) {
+      var p = pulses[k];
+      p.r += (0.9 + level) * 0.012;
+      p.a *= 0.965;
+      if (p.a < 0.01 || p.r > 1.35) { pulses.splice(k, 1); continue; }
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * p.r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,' + p.a.toFixed(3) + ')';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+  requestAnimationFrame(draw);
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(entries) {
+      visible = entries[0].isIntersecting;
+    }, { threshold: 0.02 });
+    io.observe(canvas);
+  }
 })();

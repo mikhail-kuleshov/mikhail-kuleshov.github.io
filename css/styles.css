@@ -535,3 +535,78 @@
       .track-name { font-size: 1rem; }
       .tracks-note { letter-spacing: 0.1em; line-height: 1.9; }
     }
+
+
+    /* ─── IMMERSION: hover states ─── */
+    @media (hover: hover) and (pointer: fine) {
+      .nav-links a { position: relative; }
+      .nav-links a::after {
+        content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1px;
+        background: currentColor; transform: scaleX(0); transform-origin: right;
+        transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .nav-links a:hover::after { transform: scaleX(1); transform-origin: left; }
+
+      .section-label { transition: letter-spacing 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      .section-label:hover { letter-spacing: 0.34em; }
+      .section-num { transition: color 0.4s; }
+      .section-label:hover .section-num { color: rgba(255, 255, 255, 0.85); }
+
+      .theatre-item { transition: background 0.45s ease, padding-left 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      .theatre-item:hover { padding-left: 1.4rem; }
+      .theatre-title { display: inline-block; transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      .theatre-item:hover .theatre-title { transform: translateX(0.4rem); }
+
+      .track-num { transition: color 0.35s; }
+      .track:hover .track-num { color: var(--text); }
+      .track-icon { transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.3s; }
+      .track:hover .track-icon { transform: scale(1.15); }
+
+      .tracks-note a { background-image: linear-gradient(currentColor, currentColor); background-repeat: no-repeat; background-position: 0 100%; background-size: 0 1px; transition: background-size 0.4s ease; }
+      .tracks-note a:hover { background-size: 100% 1px; }
+
+      .contact-icon svg { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+      .contact-icon:hover svg { transform: translateY(-4px) scale(1.08); }
+    }
+
+    /* hero letters react to the cursor */
+    @media (prefers-reduced-motion: no-preference) {
+    .hero-name.ready .word { overflow: visible; }
+    .hero-name.ready .char { transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s, filter 0.35s !important; }
+    .hero-name.ready:has(.char:hover) .char:not(:hover) { opacity: 0.5 !important; }
+    .hero-name.ready .char:hover { opacity: 1 !important; transform: translateY(-0.09em) !important; filter: none !important; }
+    }
+
+    /* cursor ring */
+    .cursor { position: fixed; top: 0; left: 0; z-index: 10000; pointer-events: none; opacity: 0; transition: opacity 0.3s; will-change: transform; }
+    .cursor.visible { opacity: 1; }
+    .cursor-ring {
+      position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+      border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 50%;
+      transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.35s, background 0.35s;
+    }
+    .cursor.hover .cursor-ring { width: 46px; height: 46px; margin: -23px 0 0 -23px; border-color: rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.05); }
+    body.has-cursor, body.has-cursor a, body.has-cursor button { cursor: none; }
+
+    /* portrait tilt */
+    .photo-frame { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); transform-style: preserve-3d; }
+
+
+    /* hero vortex background */
+    .hero > #vortex { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+    .hero-left, .hero-right { position: relative; z-index: 1; }
+
+
+    /* soft page-wide glow that follows the music */
+    .aura {
+      position: fixed; inset: 0; z-index: 3; pointer-events: none;
+      mix-blend-mode: screen; opacity: calc(var(--audio-level, 0) * 1.05);
+      background: radial-gradient(70% 55% at 50% 42%, rgba(255,255,255,0.10), rgba(255,255,255,0) 70%);
+      transition: opacity 0.12s linear;
+    }
+
+    .tracks-status {
+      max-width: 820px; margin: 1.2rem 0 0;
+      font-family: var(--font-m); font-size: 0.58rem; letter-spacing: 0.16em;
+      text-transform: uppercase; color: #c9a0a0;
+    }

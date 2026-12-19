@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mikhail-kuleshov.netlify.app/sitemap.xml
+Sitemap: https://mikhail-kuleshov.github.io/sitemap.xml

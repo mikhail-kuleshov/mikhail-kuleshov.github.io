@@ -110,10 +110,7 @@
     .photo-frame {
       position: relative; width: 360px; height: 450px; flex-shrink: 0;
     }
-    .photo-frame::before {
-      content: ""; position: absolute; inset: -14px;
-      border: 1px solid rgba(255,255,255,0.12);
-    }
+    .photo-frame::before { display: none; }
     @keyframes framePulse {
       0%,100% { opacity: 0.2; inset: -8px; }
       50%      { opacity: 0.55; inset: -11px; }

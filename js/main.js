@@ -405,7 +405,7 @@
 
   var audio = new Audio();
   audio.preload = 'none';
-  var current = null, token = 0;
+  var current = null, token = 0, pendingSeek = null;
 
   // status line under the track list (errors only)
   var status = document.createElement('p');
@@ -416,6 +416,18 @@
   if (tracks && tracks.parentElement) tracks.parentElement.insertBefore(status, tracks.nextSibling);
 
   function say(msg) { status.textContent = msg || ''; status.hidden = !msg; }
+
+  function fmt(sec) {
+    if (!isFinite(sec) || sec < 0) sec = 0;
+    var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  // remember the printed duration for each row
+  rows.forEach(function(row) {
+    var t = row.querySelector('.track-time');
+    row._durText = t ? t.textContent.trim() : '';
+  });
 
   // Audio graph so the page can react to the music (see the vortex background)
   var actx = null, analyser = null;
@@ -441,15 +453,31 @@
     if (!on) {
       var fill = row.querySelector('.track-fill');
       if (fill) fill.style.width = '0%';
+      var line = row.querySelector('.track-line');
+      if (line) line.style.setProperty('--seek', '0%');
+      var tt = row.querySelector('.track-time');
+      if (tt && row._durText) tt.textContent = row._durText;
     }
   }
 
-  function playRow(row) {
+  function paint(row) {
+    if (!row || !audio.duration || !isFinite(audio.duration)) return;
+    var ratio = Math.min(1, Math.max(0, audio.currentTime / audio.duration));
+    var fill = row.querySelector('.track-fill');
+    if (fill) fill.style.width = (ratio * 100).toFixed(2) + '%';
+    var line = row.querySelector('.track-line');
+    if (line) line.style.setProperty('--seek', (ratio * 100).toFixed(2) + '%');
+    var tt = row.querySelector('.track-time');
+    if (tt) tt.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
+  }
+
+  function playRow(row, seekRatio) {
     var src = row.getAttribute('data-src');
     var my = ++token;
     say('');
     rows.forEach(function(r) { if (r !== row) setPlaying(r, false); });
     current = row;
+    pendingSeek = (typeof seekRatio === 'number') ? seekRatio : null;
     audio.src = src;
     ensureGraph();
     if (actx && actx.state === 'suspended') actx.resume();
@@ -464,6 +492,19 @@
     });
   }
 
+  function ratioFromEvent(row, e) {
+    var line = row.querySelector('.track-line');
+    var r = line.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  }
+
+  function seek(row, ratio) {
+    if (current !== row) return;
+    if (!isFinite(audio.duration)) { pendingSeek = ratio; return; }
+    audio.currentTime = Math.min(audio.duration, ratio * audio.duration);
+    paint(row);
+  }
+
   rows.forEach(function(row) {
     row.addEventListener('click', function() {
       if (current === row) {
@@ -472,12 +513,51 @@
       }
       playRow(row);
     });
+
+    var line = row.querySelector('.track-line');
+    if (line) {
+      var dragging = false;
+      line.addEventListener('pointerdown', function(e) {
+        e.stopPropagation();
+        e.preventDefault();
+        var ratio = ratioFromEvent(row, e);
+        if (current !== row) playRow(row, ratio); else seek(row, ratio);
+        dragging = true;
+        try { line.setPointerCapture(e.pointerId); } catch (err) {}
+      });
+      line.addEventListener('pointermove', function(e) {
+        if (!dragging || current !== row) return;
+        seek(row, ratioFromEvent(row, e));
+      });
+      function endDrag(e) {
+        dragging = false;
+        try { line.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      line.addEventListener('pointerup', endDrag);
+      line.addEventListener('pointercancel', endDrag);
+      line.addEventListener('click', function(e) { e.stopPropagation(); });
+    }
+
+    row.addEventListener('keydown', function(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (current !== row || !isFinite(audio.duration)) return;
+      e.preventDefault();
+      var next = audio.currentTime + (e.key === 'ArrowRight' ? 5 : -5);
+      audio.currentTime = Math.min(audio.duration, Math.max(0, next));
+      paint(row);
+    });
+  });
+
+  audio.addEventListener('loadedmetadata', function() {
+    if (pendingSeek != null && current) {
+      audio.currentTime = Math.min(audio.duration, pendingSeek * audio.duration);
+      pendingSeek = null;
+      paint(current);
+    }
   });
 
   audio.addEventListener('timeupdate', function() {
-    if (!current || !audio.duration) return;
-    var fill = current.querySelector('.track-fill');
-    if (fill) fill.style.width = (audio.currentTime / audio.duration * 100).toFixed(2) + '%';
+    if (current) paint(current);
   });
 
   audio.addEventListener('play', function() {

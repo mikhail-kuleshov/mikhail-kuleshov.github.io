@@ -514,10 +514,14 @@
     .track-name { font-size: 1.15rem; letter-spacing: 0.01em; }
     .track-time { font-family: var(--font-m); font-size: 0.58rem; letter-spacing: 0.1em; color: var(--muted); }
     .track.playing .track-time { color: rgba(255,255,255,0.75); }
-    .track-line { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: transparent; pointer-events: none; }
+    .track-line { position: absolute; left: 0; right: 0; bottom: -6px; height: 12px; background: transparent; cursor: pointer; touch-action: none; }
+    .track-line::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; transform: translateY(-50%); background: rgba(255,255,255,0.10); transition: background 0.3s; }
+    .track:hover .track-line::before { background: rgba(255,255,255,0.28); }
     .track.playing { background: rgba(255,255,255,0.03); }
-    .track.playing .track-line { background: rgba(255,255,255,0.14); }
-    .track-fill { display: block; height: 100%; width: 0; background: rgba(255,255,255,0.8); transition: width 0.12s linear; }
+    .track.playing .track-line::before { background: rgba(255,255,255,0.18); }
+    .track-fill { position: absolute; left: 0; top: 50%; height: 1px; width: 0; transform: translateY(-50%); background: rgba(255,255,255,0.85); transition: width 0.12s linear; }
+    .track-line::after { content: ""; position: absolute; top: 50%; left: var(--seek, 0%); width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: #fff; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+    .track-line:hover::after { opacity: 1; }
     .tracks-note {
       max-width: 820px; margin: 2.2rem 0 0; text-align: left;
       font-family: var(--font-m); font-size: 0.58rem; letter-spacing: 0.18em;
